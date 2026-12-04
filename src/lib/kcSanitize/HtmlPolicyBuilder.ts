@@ -14,11 +14,16 @@ type AttributeType = {
 // https://www.javadoc.io/static/com.googlecode.owasp-java-html-sanitizer/owasp-java-html-sanitizer/20160628.1/index.html?org/owasp/html/HtmlPolicyBuilder.html
 // It supports the methods that KCSanitizerPolicy needs and nothing more
 
+// Like Java's Matcher.matches(), the whole value has to match, not only a part of it
+export function toFullMatchRegExp(pattern: RegExp): RegExp {
+    return new RegExp(`^(?:${pattern.source})$`, pattern.flags.replace(/[gy]/g, ""));
+}
+
 export class HtmlPolicyBuilder {
     private globalAttributesAllowed: Set<AttributeType> = new Set();
     private tagsAllowed: Map<string, TagType> = new Map();
     private tagsAllowedWithNoAttribute: Set<string> = new Set();
-    private currentAttribute: AttributeType | null = null;
+    private currentAttributes: AttributeType[] = [];
     private isStylingAllowed: boolean = false;
     private allowedProtocols: Set<string> = new Set();
     private enforceRelNofollow: boolean = false;
@@ -40,32 +45,28 @@ export class HtmlPolicyBuilder {
 
     // Adds the attributes for validation
     allowAttributes(...args: string[]): this {
-        if (args.length) {
-            const attr = args[0];
-            this.currentAttribute = { name: attr }; // Default regex, will be set later
-        }
+        this.currentAttributes = args.map(attr => ({ name: attr })); // Default regex, will be set later
         return this;
     }
 
     // Matching regex for value of allowed attributes
     matching(matchingPattern: RegExp | ((value: string) => boolean)): this {
-        if (this.currentAttribute) {
+        this.currentAttributes.forEach(attribute => {
             if (matchingPattern instanceof RegExp) {
-                this.currentAttribute.matchRegex = matchingPattern;
+                attribute.matchRegex = toFullMatchRegExp(matchingPattern);
             } else {
-                this.currentAttribute.matchFunction = matchingPattern;
+                attribute.matchFunction = matchingPattern;
             }
-        }
+        });
         return this;
     }
 
     // Make attributes in prev call global
     globally(): this {
-        if (this.currentAttribute) {
-            this.currentAttribute.matchRegex = /.*/;
-            this.globalAttributesAllowed.add(this.currentAttribute);
-            this.currentAttribute = null; // Reset after global application
-        }
+        this.currentAttributes.forEach(attribute => {
+            this.globalAttributesAllowed.add(attribute);
+        });
+        this.currentAttributes = []; // Reset after global application
         return this;
     }
 
@@ -77,16 +78,16 @@ export class HtmlPolicyBuilder {
 
     // Save attributes for specific tag
     onElements(...tags: string[]): this {
-        if (this.currentAttribute) {
+        if (this.currentAttributes.length) {
             tags.forEach(tag => {
                 const element = this.tagsAllowed.get(tag) || {
                     name: tag,
                     attributes: []
                 };
-                element.attributes.push(this.currentAttribute!);
+                element.attributes.push(...this.currentAttributes);
                 this.tagsAllowed.set(tag, element);
             });
-            this.currentAttribute = null; // Reset after applying to elements
+            this.currentAttributes = []; // Reset after applying to elements
         }
         return this;
     }
@@ -183,8 +184,9 @@ export class HtmlPolicyBuilder {
             }
             // both attribute and value already checked so they should be ok
             // set forceKeep to true to make sure next hooks won't delete them
-            // except for href that we will check later
-            if (hookEvent.attrName !== "href") {
+            // except for href that we will check later, and id and name
+            // that DOMPurify checks against DOM clobbering (e.g. name="cookie")
+            if (!["href", "id", "name"].includes(hookEvent.attrName)) {
                 hookEvent.keepAttr = true;
                 hookEvent.forceKeepAttr = true;
             }

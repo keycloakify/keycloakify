@@ -1,4 +1,4 @@
-import { HtmlPolicyBuilder } from "./HtmlPolicyBuilder";
+import { HtmlPolicyBuilder, toFullMatchRegExp } from "./HtmlPolicyBuilder";
 import type { DOMPurify as ofTypeDomPurify } from "keycloakify/tools/vendor/dompurify";
 
 //implementation of java Sanitizer policy ( KeycloakSanitizerPolicy )
@@ -35,9 +35,11 @@ export class KcSanitizerPolicy {
         "u" // Unicode flag for \p{L} and \p{N} in the pattern
     );
 
+    // Java uses the possessive quantifier `*+` here, JavaScript has none:
+    // `(?=(...))\1` takes the same run of characters and never backtracks into it
     public static readonly OFFSITE_URL = new RegExp(
-        "\\s*(?:(?:ht|f)tps?://|mailto:)[\\p{L}\\p{N}]+" +
-            "[\\p{L}\\p{N}\\p{Zs}.#@\\$%+&;:\\-_~,?=/!()]*\\s*",
+        "\\s*(?:(?:ht|f)tps?://|mailto:)[\\p{L}\\p{N}]" +
+            "(?=([\\p{L}\\p{N}\\p{Zs}.#@\\$%+&;:\\-_~,?=/!()]*))\\1\\s*",
         "u" // Unicode flag for \p{L} and \p{N} in the pattern
     );
 
@@ -58,8 +60,9 @@ export class KcSanitizerPolicy {
         "i" // Case-insensitive flag
     );
 
+    // Java's \Q...\E quoting does not exist in JavaScript
     public static readonly HISTORY_BACK = new RegExp(
-        "(?:javascript:)?\\Qhistory.go(-1)\\E"
+        "^(?:javascript:)?history\\.go\\(-1\\)$"
     );
 
     public static readonly ONE_CHAR = new RegExp(
@@ -69,13 +72,15 @@ export class KcSanitizerPolicy {
 
     private static COLOR_NAME_OR_COLOR_CODE(s: string): boolean {
         return (
-            KcSanitizerPolicy.COLOR_NAME.test(s) || KcSanitizerPolicy.COLOR_CODE.test(s)
+            toFullMatchRegExp(KcSanitizerPolicy.COLOR_NAME).test(s) ||
+            toFullMatchRegExp(KcSanitizerPolicy.COLOR_CODE).test(s)
         );
     }
 
     private static ONSITE_OR_OFFSITE_URL(s: string): boolean {
         return (
-            KcSanitizerPolicy.ONSITE_URL.test(s) || KcSanitizerPolicy.OFFSITE_URL.test(s)
+            toFullMatchRegExp(KcSanitizerPolicy.ONSITE_URL).test(s) ||
+            toFullMatchRegExp(KcSanitizerPolicy.OFFSITE_URL).test(s)
         );
     }
 

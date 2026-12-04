@@ -173,6 +173,139 @@ describe("KeycloakSanitizerMethod", () => {
         assertResult(`Tag should be removed`, html);
     });
 
+    // https://github.com/keycloakify/keycloakify/issues/1083
+    it("should require the whole attribute value to match the pattern", () => {
+        assertResult('<img alt="x">', '<img src="javascript:alert(1)" alt="x">');
+
+        assertResult(
+            '<img alt="x">',
+            '<img src="data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+" alt="x">'
+        );
+
+        assertResult(
+            '<img alt="x">',
+            '<img src="https://example.com/x.png\njavascript:1" alt="x">'
+        );
+
+        assertResult(
+            '<a href="https://example.com" rel="nofollow">x</a>',
+            '<a href="https://example.com" name="a b;c">x</a>'
+        );
+
+        assertResult(
+            '<a href="https://example.com" rel="nofollow">x</a>',
+            '<a href="https://example.com" target="_blank x">x</a>'
+        );
+
+        assertResult("<b>x</b>", '<b class="x;y">x</b>');
+
+        assertResult("<b>x</b>", '<b lang="en-x">x</b>');
+
+        assertResult('<font color="red">x</font>', '<font color="red">x</font>');
+
+        assertResult("<font>x</font>", '<font color="darkred">x</font>');
+    });
+
+    it("should keep the patterns of global attributes", () => {
+        assertResult("<span>x</span>", '<span id="x y<z>">x</span>');
+
+        assertResult("<b>x</b>", '<b title="a=b">x</b>');
+
+        assertResult('<span id="kc-message">x</span>', '<span id="kc-message">x</span>');
+
+        assertResult(
+            '<b class="kc-note note" title="Step 1: sign in" lang="en">x</b>',
+            '<b class="kc-note note" title="Step 1: sign in" lang="en">x</b>'
+        );
+    });
+
+    it("should not keep id and name values that clobber the DOM", () => {
+        assertResult(
+            '<img src="https://example.com/x.png">',
+            '<img src="https://example.com/x.png" name="cookie">'
+        );
+
+        assertResult(
+            '<img src="https://example.com/x.png">',
+            '<img src="https://example.com/x.png" name="getElementById">'
+        );
+
+        assertResult("<span>x</span>", '<span id="getElementById">x</span>');
+
+        assertResult(
+            '<img src="https://example.com/x.png" name="logo">',
+            '<img src="https://example.com/x.png" name="logo">'
+        );
+    });
+
+    it("should only allow history.go(-1) in event handlers of links", () => {
+        assertResult(
+            '<a href="https://example.com" rel="nofollow">x</a>',
+            '<a href="https://example.com" onfocus="alert(1)//QhistoryXgo-1E">x</a>'
+        );
+
+        assertResult(
+            '<a href="https://example.com" rel="nofollow">x</a>',
+            '<a href="https://example.com" onclick="history.go(-1);alert(1)">x</a>'
+        );
+
+        assertResult(
+            '<a href="https://example.com" onfocus="history.go(-1)" rel="nofollow">x</a>',
+            '<a href="https://example.com" onfocus="history.go(-1)">x</a>'
+        );
+
+        assertResult(
+            '<a href="https://example.com" onblur="javascript:history.go(-1)" rel="nofollow">x</a>',
+            '<a href="https://example.com" onblur="javascript:history.go(-1)">x</a>'
+        );
+    });
+
+    it("should register every attribute passed to allowAttributes", () => {
+        assertResult(
+            '<img src="https://example.com/x.png" border="1" hspace="2" vspace="3" width="10" height="20">',
+            '<img src="https://example.com/x.png" border="1" hspace="2" vspace="3" width="10" height="20">'
+        );
+    });
+
+    it("should keep the markup used by Keycloak messages", () => {
+        assertResult(
+            '<a href="https://www.example.org/terms" target="_blank" rel="nofollow">terms</a>',
+            '<a href="https://www.example.org/terms" target="_blank">terms</a>'
+        );
+
+        assertResult(
+            '<a href="mailto:help@example.org" rel="nofollow">help</a>',
+            '<a href="mailto:help@example.org">help</a>'
+        );
+
+        assertResult(
+            "Sent to <b>user@example.org</b>.<br> Check your <strong>inbox</strong>",
+            "Sent to <b>user@example.org</b>.<br/> Check your <strong>inbox</strong>"
+        );
+
+        assertResult(
+            '<img src="https://www.example.org/logo.png" alt="Logo">',
+            '<img src="https://www.example.org/logo.png" alt="Logo">'
+        );
+
+        assertResult(
+            '<img src="images/logo.png" alt="Logo">',
+            '<img src="images/logo.png" alt="Logo">'
+        );
+
+        assertResult(
+            '<span id="kc-message">message</span>',
+            '<span id="kc-message">message</span>'
+        );
+    });
+
+    it("should reject a long almost offsite URL without catastrophic backtracking", () => {
+        const src = `https://${"a".repeat(10_000)}${" ".repeat(10_000)}<`;
+        const start = Date.now();
+        assertResult('<img alt="x">', `<img src="${src}" alt="x">`);
+        expect(Date.now() - start).toBeLessThan(1000);
+    });
+
     function assertResult(expectedResult: string, html: string): void {
         const result = KcSanitizer.sanitize(html, {
             DOMPurify: DOMPurify as any,
