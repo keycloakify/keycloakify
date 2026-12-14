@@ -43,6 +43,12 @@
 
 Keycloakify is fully compatible with Keycloak from version 11 to 26...[and beyond](https://github.com/keycloakify/keycloakify/discussions/346#discussioncomment-5889791)
 
+> ⚠️ **Rebuild your login theme before upgrading to Keycloak 27.**
+>
+> Upgrade to **Keycloakify 11.16.6 or later**, rebuild your theme, and deploy the new JAR.
+> Keycloak 27 [removed the `keycloak` login theme](https://github.com/keycloak/keycloak/pull/54388) that earlier builds depend on.
+> With an old JAR, Keycloak falls back to its built-in login page.
+
 > 📣 **Keycloakify 26 Released**  
 > Themes built with Keycloakify versions **prior** to Keycloak 26 are **incompatible** with Keycloak 26.  
 > To ensure compatibility, simply upgrade to the latest Keycloakify version for your major release (v10 or v11) and rebuild your theme.  

@@ -693,7 +693,6 @@ export async function generateResources(params: {
                                             return "base";
                                     }
                                 case "login":
-                                    return "keycloak";
                                 case "admin":
                                     return "base";
                             }
