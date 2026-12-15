@@ -44,6 +44,8 @@
         "dist/bin/*.node",
         "dist/bin/shared/constants.js",
         "dist/bin/shared/constants.js.map",
+        "dist/bin/shared/loginTheme.js",
+        "dist/bin/shared/loginTheme.js.map",
         "dist/bin/shared/customHandler.js",
         "dist/bin/shared/customHandler.js.map",
         "!dist/vite-plugin/",

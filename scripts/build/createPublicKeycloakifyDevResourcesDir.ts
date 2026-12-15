@@ -2,6 +2,7 @@ import { join as pathJoin, sep as pathSep, relative as pathRelative } from "path
 import { transformCodebase } from "../../src/bin/tools/transformCodebase";
 import { getThisCodebaseRootDirPath } from "../../src/bin/tools/getThisCodebaseRootDirPath";
 import { WELL_KNOWN_DIRECTORY_BASE_NAME } from "../../src/bin/shared/constants";
+import { loginThemeAuthCheckerPath } from "../../src/bin/shared/loginTheme";
 import { cacheDirPath } from "../shared/cacheDirPath";
 import { getProxyFetchOptions } from "../../src/bin/tools/fetchProxyOptions";
 import * as fsPr from "fs/promises";
@@ -48,6 +49,15 @@ export async function createPublicKeycloakifyDevResourcesDir() {
 
                 if (fileRelativePath.startsWith("..")) {
                     return;
+                }
+
+                // The server's wallet template imports startCrossDeviceStatusPolling
+                // from js/authChecker.js. Keep the React compatibility script separate.
+                if (
+                    themeType === "login" &&
+                    fileRelativePath === pathJoin("js", "authChecker.js")
+                ) {
+                    fileRelativePath = loginThemeAuthCheckerPath;
                 }
 
                 await writeFile({ fileRelativePath });

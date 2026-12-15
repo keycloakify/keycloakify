@@ -23,6 +23,7 @@ import {
     KEYCLOAKIFY_SPA_DEV_SERVER_PORT
 } from "../../shared/constants";
 import { assert, type Equals } from "tsafe/assert";
+import { getLoginThemeProperties } from "./getLoginThemeProperties";
 import { readFieldNameUsage } from "./readFieldNameUsage";
 import { readExtraPagesNames } from "./readExtraPageNames";
 import {
@@ -699,6 +700,7 @@ export async function generateResources(params: {
                             assert<Equals<typeof themeType, never>>;
                         })()}`,
                         "darkMode=true",
+                        ...(themeType === "login" ? getLoginThemeProperties() : []),
                         ...(themeType === "account" &&
                         getAccountThemeType() === "Single-Page"
                             ? ["deprecatedMode=false"]
