@@ -4,16 +4,10 @@ services:
     container_name: mvrb-keycloak
     command:
       - start-dev
-      - -Dkeycloak.profile.feature.upload_scripts=enabled
       - --import-realm
     environment:
-      DB_VENDOR: "${DB_VENDOR}"
-      DB_ADDR: "${DB_ADDR}"
-      DB_DATABASE: "${DB_DATABASE}"
-      DB_USER: "${DB_USERNAME}"
-      DB_PASSWORD: "${DB_PASSWORD}"
-      KEYCLOAK_ADMIN: "${KEYCLOAK_ADMIN}"
-      KEYCLOAK_ADMIN_PASSWORD: "${KEYCLOAK_ADMIN_PASSWORD}"
+      KC_BOOTSTRAP_ADMIN_USERNAME: "${KEYCLOAK_ADMIN}"
+      KC_BOOTSTRAP_ADMIN_PASSWORD: "${KEYCLOAK_ADMIN_PASSWORD}"
     ports:
       - "8080:8080"
     volumes:
