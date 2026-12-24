@@ -10,6 +10,7 @@ import type { KcContextLike as KcContextLike_i18n } from "keycloakify/login/i18n
 import { formatNumber } from "keycloakify/tools/formatNumber";
 import type { MessageKey_defaultSet } from "keycloakify/login/i18n";
 import { emailRegexp } from "keycloakify/tools/emailRegExp";
+import { getRegExpFromJavaPattern } from "keycloakify/tools/getRegExpFromJavaPattern";
 import { unFormatNumberOnSubmit } from "./kcNumberUnFormat";
 import { structuredCloneButFunctions } from "keycloakify/tools/structuredCloneButFunctions";
 import { id } from "tsafe/id";
@@ -1390,7 +1391,14 @@ function createGetErrors(params: { kcContext: KcContextLike_useGetErrors }) {
                 break validator_x;
             }
 
-            if (new RegExp(pattern).test(value)) {
+            const regExp = getRegExpFromJavaPattern(pattern);
+
+            if (regExp === undefined) {
+                // The pattern can't be mapped to a JavaScript RegExp with the same meaning, the server decides.
+                break validator_x;
+            }
+
+            if (regExp.test(value)) {
                 break validator_x;
             }
 
