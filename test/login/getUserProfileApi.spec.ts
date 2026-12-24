@@ -25,30 +25,42 @@ describe("getUserProfileApi, pattern validator", () => {
         { pattern: "[a-z]+", value: "abc", isValidForKeycloak: true },
         { pattern: "[a-z]+", value: "abc123", isValidForKeycloak: false },
         { pattern: "a|b", value: "ab", isValidForKeycloak: false },
-        { pattern: "\\A[a-z]+\\z", value: "abc", isValidForKeycloak: true },
-        { pattern: "\\A[a-z]+\\z", value: "abc1", isValidForKeycloak: false },
-        { pattern: "[a-z]+\\Z", value: "abc1", isValidForKeycloak: false },
-        { pattern: "a\\\\z", value: "a\\z", isValidForKeycloak: true },
-        { pattern: "a\\\\z", value: "a", isValidForKeycloak: false },
+        { pattern: "(a|b)c", value: "acd", isValidForKeycloak: false },
+        { pattern: "^foo$|^bar$", value: "foobar", isValidForKeycloak: false },
         { pattern: "\\p{L}+", value: "ünal", isValidForKeycloak: true },
         { pattern: "\\p{L}+", value: "ünal1", isValidForKeycloak: false },
         { pattern: "[\\w\\-.]+", value: "a-b.c", isValidForKeycloak: true },
         { pattern: "[\\w\\-.]+", value: "a b", isValidForKeycloak: false },
         { pattern: "a\\@b", value: "ab", isValidForKeycloak: false },
         { pattern: "a\\-b", value: "ab", isValidForKeycloak: false },
+        { pattern: "a\\\\_", value: "a_", isValidForKeycloak: false },
+        {
+            pattern: "\\^\\$\\\\\\.\\*\\+\\?\\(\\)\\[\\]\\{\\}\\|",
+            value: "^$\\.*+?()[]{}|",
+            isValidForKeycloak: true
+        },
+        {
+            pattern: "\\^\\$\\\\\\.\\*\\+\\?\\(\\)\\[\\]\\{\\}\\|",
+            value: "^$\\x*+?()[]{}|",
+            isValidForKeycloak: false
+        },
         { pattern: "\\+?[0-9]{10,13}", value: "12345", isValidForKeycloak: false },
-        { pattern: "\\p{L}+(?:[ '-]\\p{L}+)*", value: "Ali1", isValidForKeycloak: false },
         {
             pattern: "\\d{4}-\\d{2}-\\d{2}",
             value: "2024-1-31",
             isValidForKeycloak: false
         },
-        { pattern: "^foo$|^bar$", value: "foobar", isValidForKeycloak: false },
         {
             pattern: "(?=.*[A-Z])(?=.*\\d).{8,}",
             value: "abcdefg1",
             isValidForKeycloak: false
-        }
+        },
+        {
+            pattern: "^[A-Za-z]+(?:[ '-][A-Za-z]+)*$",
+            value: "Ali1",
+            isValidForKeycloak: false
+        },
+        { pattern: "([a-z]+ ?)+", value: "1abc", isValidForKeycloak: false }
     ];
 
     for (const { pattern, value, isValidForKeycloak } of cases) {
@@ -61,24 +73,38 @@ describe("getUserProfileApi, pattern validator", () => {
         });
     }
 
-    // The browser can't map these to the same meaning, so it leaves them to the server, which accepts the value.
     const skippedCases: { pattern: string; value: string }[] = [
-        // The server accepts this one on Java 17, but not on Java 21
-        { pattern: "\\p{L}+\\b", value: "é" },
+        // The browser can't map these to the same meaning. The server accepts the value.
         { pattern: "\\S+", value: "a\u00a0b" },
         { pattern: "[^\\s@]+@[^\\s@]+", value: "a\u00a0b@c" },
+        { pattern: "[^\n\\s]+", value: "a\u00a0b" },
         { pattern: "(?!.*\\s).+", value: "a\u00a0b" },
         { pattern: "(?!.*(a|b)\\s).+", value: "a\u00a0b" },
+        { pattern: ".(?<!\\s)", value: "\u00a0" },
         { pattern: "(?!.*\\p{Upper}).+", value: "Ünal" },
         { pattern: "[^\\p{Upper}]+", value: "Ünal" },
         { pattern: "\\P{Upper}+", value: "Ünal" },
         { pattern: "(?i)[a-z]+", value: "ABC" },
+        { pattern: "(?i:[^k])", value: "\u212a" },
         { pattern: "[^a&&b]", value: "a" },
         { pattern: "\\v", value: "\n" },
+        { pattern: "\\ca", value: "!" },
+        { pattern: "\\012", value: "\n" },
+        { pattern: "\\A[a-z]+\\z", value: "abc" },
         { pattern: "\\Qa.b\\E", value: "a.b" },
         { pattern: "a++", value: "aaa" },
-        { pattern: "(?!a\\z).+", value: "ab" },
-        { pattern: ".(?!\\A)b", value: "ab" }
+        // Java keeps the "b" of the first iteration, JavaScript resets the group in the second one
+        { pattern: "(a|(b))+\\2c", value: "babc" },
+        { pattern: "(?:a|(?<x>b))+\\k<x>c", value: "babc" },
+        // The server accepts these two on Java 17, but not on Java 21
+        { pattern: "\\p{L}+\\b", value: "é" },
+        { pattern: "a\\Bé", value: "aé" },
+        // The server rejects these. The browser does not check the end of the value when the pattern has
+        // a repeated group, and nothing at all when it has \p, too. That could take exponential time.
+        { pattern: "([a-z]+ ?)+", value: "abc1" },
+        { pattern: "(a|b)*c", value: "abcd" },
+        { pattern: "(ab){1,2}", value: "abx" },
+        { pattern: "(\\p{L}+ ?)+\\d", value: "abc" }
     ];
 
     for (const { pattern, value } of skippedCases) {
