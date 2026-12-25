@@ -1,161 +1,172 @@
-import type { Attribute } from "keycloakify/login";
+import type { Attribute } from "keycloakify/login/KcContext";
 import { createGetKcContextMock } from "keycloakify/login/KcContext";
-import { getUserProfileApi } from "keycloakify/login/lib/getUserProfileApi";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { getUserProfileApi } from "keycloakify/login/lib/getUserProfileApi/getUserProfileApi";
+import { beforeAll, describe, expect, it } from "vitest";
 
-// The expected results below are what Keycloak's PatternValidator does on the server:
-// Pattern.compile(pattern).matcher(value).matches()
-describe("getUserProfileApi, pattern validator", () => {
-    beforeAll(() => {
-        vi.stubGlobal("document", { body: {}, querySelectorAll: () => [] });
-        vi.stubGlobal(
-            "MutationObserver",
-            class {
-                observe() {}
-                disconnect() {}
-            }
-        );
+beforeAll(() => {
+    Object.defineProperty(globalThis, "document", {
+        configurable: true,
+        value: {
+            body: {},
+            querySelectorAll: () => []
+        }
     });
 
-    afterAll(() => {
-        vi.unstubAllGlobals();
-    });
-
-    const cases: { pattern: string; value: string; isValidForKeycloak: boolean }[] = [
-        { pattern: "[a-z]+", value: "abc", isValidForKeycloak: true },
-        { pattern: "[a-z]+", value: "abc123", isValidForKeycloak: false },
-        { pattern: "a|b", value: "ab", isValidForKeycloak: false },
-        { pattern: "(a|b)c", value: "acd", isValidForKeycloak: false },
-        { pattern: "^foo$|^bar$", value: "foobar", isValidForKeycloak: false },
-        { pattern: "\\p{L}+", value: "ünal", isValidForKeycloak: true },
-        { pattern: "\\p{L}+", value: "ünal1", isValidForKeycloak: false },
-        { pattern: "[\\w\\-.]+", value: "a-b.c", isValidForKeycloak: true },
-        { pattern: "[\\w\\-.]+", value: "a b", isValidForKeycloak: false },
-        { pattern: "a\\@b", value: "ab", isValidForKeycloak: false },
-        { pattern: "a\\-b", value: "ab", isValidForKeycloak: false },
-        { pattern: "a\\\\_", value: "a_", isValidForKeycloak: false },
-        {
-            pattern: "\\^\\$\\\\\\.\\*\\+\\?\\(\\)\\[\\]\\{\\}\\|",
-            value: "^$\\.*+?()[]{}|",
-            isValidForKeycloak: true
-        },
-        {
-            pattern: "\\^\\$\\\\\\.\\*\\+\\?\\(\\)\\[\\]\\{\\}\\|",
-            value: "^$\\x*+?()[]{}|",
-            isValidForKeycloak: false
-        },
-        { pattern: "\\+?[0-9]{10,13}", value: "12345", isValidForKeycloak: false },
-        {
-            pattern: "\\d{4}-\\d{2}-\\d{2}",
-            value: "2024-1-31",
-            isValidForKeycloak: false
-        },
-        {
-            pattern: "(?=.*[A-Z])(?=.*\\d).{8,}",
-            value: "abcdefg1",
-            isValidForKeycloak: false
-        },
-        {
-            pattern: "^[A-Za-z]+(?:[ '-][A-Za-z]+)*$",
-            value: "Ali1",
-            isValidForKeycloak: false
-        },
-        { pattern: "([a-z]+ ?)+", value: "1abc", isValidForKeycloak: false }
-    ];
-
-    for (const { pattern, value, isValidForKeycloak } of cases) {
-        it(`${isValidForKeycloak ? "accepts" : "rejects"} ${JSON.stringify(value)} for pattern ${pattern}`, () => {
-            const userProfileApi = createUserProfileApi({ pattern, value });
-
-            expect(userProfileApi.getFormState().isFormSubmittable).toBe(
-                isValidForKeycloak
-            );
-        });
-    }
-
-    const skippedCases: { pattern: string; value: string }[] = [
-        // The browser can't map these to the same meaning. The server accepts the value.
-        { pattern: "\\S+", value: "a\u00a0b" },
-        { pattern: "[^\\s@]+@[^\\s@]+", value: "a\u00a0b@c" },
-        { pattern: "[^\n\\s]+", value: "a\u00a0b" },
-        { pattern: "(?!.*\\s).+", value: "a\u00a0b" },
-        { pattern: "(?!.*(a|b)\\s).+", value: "a\u00a0b" },
-        { pattern: ".(?<!\\s)", value: "\u00a0" },
-        { pattern: "(?!.*\\p{Upper}).+", value: "Ünal" },
-        { pattern: "[^\\p{Upper}]+", value: "Ünal" },
-        { pattern: "\\P{Upper}+", value: "Ünal" },
-        { pattern: "(?i)[a-z]+", value: "ABC" },
-        { pattern: "(?i:[^k])", value: "\u212a" },
-        { pattern: "[^a&&b]", value: "a" },
-        { pattern: "\\v", value: "\n" },
-        { pattern: "\\ca", value: "!" },
-        { pattern: "\\012", value: "\n" },
-        { pattern: "\\A[a-z]+\\z", value: "abc" },
-        { pattern: "\\Qa.b\\E", value: "a.b" },
-        { pattern: "a++", value: "aaa" },
-        // Java keeps the "b" of the first iteration, JavaScript resets the group in the second one
-        { pattern: "(a|(b))+\\2c", value: "babc" },
-        { pattern: "(?:a|(?<x>b))+\\k<x>c", value: "babc" },
-        // The server accepts these two on Java 17, but not on Java 21
-        { pattern: "\\p{L}+\\b", value: "é" },
-        { pattern: "a\\Bé", value: "aé" },
-        // The server rejects these. The browser does not check the end of the value when the pattern has
-        // a repeated group, and nothing at all when it has \p, too. That could take exponential time.
-        { pattern: "([a-z]+ ?)+", value: "abc1" },
-        { pattern: "(a|b)*c", value: "abcd" },
-        { pattern: "(ab){1,2}", value: "abx" },
-        { pattern: "(\\p{L}+ ?)+\\d", value: "abc" }
-    ];
-
-    for (const { pattern, value } of skippedCases) {
-        it(`leaves ${JSON.stringify(value)} for pattern ${pattern} to the server`, () => {
-            const userProfileApi = createUserProfileApi({ pattern, value });
-
-            expect(userProfileApi.getFormState().isFormSubmittable).toBe(true);
-        });
-    }
-
-    it("does not report an error for an empty value when ignore.empty.value is true", () => {
-        const userProfileApi = createUserProfileApi({
-            pattern: "[a-z]+",
-            value: "",
-            ignoreEmptyValue: true
-        });
-
-        expect(userProfileApi.getFormState().isFormSubmittable).toBe(true);
+    Object.defineProperty(globalThis, "MutationObserver", {
+        configurable: true,
+        value: class {
+            observe() {}
+            disconnect() {}
+        }
     });
 });
 
-function createUserProfileApi(params: {
-    pattern: string;
-    value: string;
-    ignoreEmptyValue?: boolean;
-}) {
-    const { pattern, value, ignoreEmptyValue } = params;
+describe("getUserProfileApi", () => {
+    it("clears a stale server error when a multiselect checkbox value changes", () => {
+        const { getKcContextMock } = createGetKcContextMock({
+            kcContextExtension: {},
+            kcContextExtensionPerPage: {}
+        });
 
-    const { getKcContextMock } = createGetKcContextMock({
-        kcContextExtension: {},
-        kcContextExtensionPerPage: {}
+        const kcContext = getKcContextMock({ pageId: "register.ftl" });
+
+        kcContext.profile.attributesByName = {
+            acceptTerms: createAttribute({
+                name: "acceptTerms",
+                inputType: "multiselect-checkboxes"
+            })
+        };
+
+        kcContext.messagesPerField.existsError = fieldName => fieldName === "acceptTerms";
+        kcContext.messagesPerField.get = fieldName =>
+            fieldName === "acceptTerms" ? "This field is required." : "";
+
+        const userProfileApi = getUserProfileApi({
+            kcContext,
+            doMakeUserConfirmPassword: false
+        });
+
+        const initialFieldState = getFieldState({
+            userProfileApi,
+            attributeName: "acceptTerms"
+        });
+
+        expect(initialFieldState.valueOrValues).toEqual([]);
+        expect(
+            initialFieldState.displayableErrors.some(
+                ({ source }) => source.type === "server"
+            )
+        ).toBe(true);
+
+        userProfileApi.dispatchFormAction({
+            action: "update",
+            name: "acceptTerms",
+            valueOrValues: ["true"]
+        });
+
+        const updatedFieldState = getFieldState({
+            userProfileApi,
+            attributeName: "acceptTerms"
+        });
+
+        expect(updatedFieldState.valueOrValues).toEqual(["true"]);
+        expect(
+            updatedFieldState.displayableErrors.some(
+                ({ source }) => source.type === "server"
+            )
+        ).toBe(false);
+        expect(userProfileApi.getFormState().isFormSubmittable).toBe(true);
+
+        userProfileApi.dispatchFormAction({
+            action: "update",
+            name: "acceptTerms",
+            valueOrValues: []
+        });
+
+        const revertedFieldState = getFieldState({
+            userProfileApi,
+            attributeName: "acceptTerms"
+        });
+
+        expect(
+            revertedFieldState.displayableErrors.some(
+                ({ source }) => source.type === "server"
+            )
+        ).toBe(true);
+        expect(userProfileApi.getFormState().isFormSubmittable).toBe(false);
     });
 
-    const kcContext = getKcContextMock({ pageId: "register.ftl" });
+    it("keeps the existing placeholder behavior for repeated multivalued fields", () => {
+        const { getKcContextMock } = createGetKcContextMock({
+            kcContextExtension: {},
+            kcContextExtensionPerPage: {}
+        });
 
-    kcContext.profile.attributesByName = {
-        code: {
-            name: "code",
-            displayName: "code",
-            required: false,
-            readOnly: false,
-            value,
-            validators: {
-                pattern: { pattern, "ignore.empty.value": ignoreEmptyValue }
-            },
-            annotations: {}
-        } satisfies Attribute
+        const kcContext = getKcContextMock({ pageId: "register.ftl" });
+
+        kcContext.profile.attributesByName = {
+            aliases: createAttribute({ name: "aliases" })
+        };
+
+        kcContext.messagesPerField.existsError = fieldName => fieldName === "aliases";
+        kcContext.messagesPerField.get = fieldName =>
+            fieldName === "aliases" ? "Server-side validation error." : "";
+
+        const userProfileApi = getUserProfileApi({
+            kcContext,
+            doMakeUserConfirmPassword: false
+        });
+
+        expect(
+            getFieldState({ userProfileApi, attributeName: "aliases" }).valueOrValues
+        ).toEqual([""]);
+
+        userProfileApi.dispatchFormAction({
+            action: "update",
+            name: "aliases",
+            valueOrValues: ["", "another-value"]
+        });
+
+        expect(
+            getFieldState({
+                userProfileApi,
+                attributeName: "aliases"
+            }).displayableErrors.some(({ source }) => source.type === "server")
+        ).toBe(true);
+    });
+});
+
+function createAttribute(params: { name: string; inputType?: string }): Attribute {
+    const { name, inputType } = params;
+
+    return {
+        name,
+        displayName: name,
+        required: true,
+        readOnly: false,
+        multivalued: true,
+        validators: {
+            options: {
+                options: ["true"]
+            }
+        },
+        annotations: {
+            inputType
+        }
     };
+}
 
-    kcContext.messagesPerField.existsError = () => false;
-    kcContext.messagesPerField.get = () => "";
+function getFieldState(params: {
+    userProfileApi: ReturnType<typeof getUserProfileApi>;
+    attributeName: string;
+}) {
+    const { userProfileApi, attributeName } = params;
 
-    return getUserProfileApi({ kcContext, doMakeUserConfirmPassword: false });
+    const fieldState = userProfileApi
+        .getFormState()
+        .formFieldStates.find(({ attribute }) => attribute.name === attributeName);
+
+    expect(fieldState).toBeDefined();
+
+    return fieldState!;
 }

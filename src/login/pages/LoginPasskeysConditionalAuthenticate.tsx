@@ -36,7 +36,7 @@ export default function LoginPasskeysConditionalAuthenticate(
                 !registrationDisabled && (
                     <div id="kc-registration">
                         <span>
-                            ${msg("noAccount")}{" "}
+                            {msg("noAccount")}{" "}
                             <a tabIndex={6} href={url.registrationUrl}>
                                 {msg("doRegister")}
                             </a>
@@ -105,7 +105,7 @@ export default function LoginPasskeysConditionalAuthenticate(
                                                         </div>
                                                     )}
                                                 <div className={kcClsx("kcSelectAuthListItemDescriptionClass")}>
-                                                    <span id={`kc-webauthn-authenticator-createdlabel-${i}`}>{msg("passkey-createdAt-label")}</span>
+                                                    <span id={`kc-webauthn-authenticator-createdlabel-${i}`}>{msg("passkey-createdAt-label")}</span>{" "}
                                                     <span id={`kc-webauthn-authenticator-created-${i}`}>{authenticator.createdAt}</span>
                                                 </div>
                                             </div>
