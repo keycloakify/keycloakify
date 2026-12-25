@@ -1407,6 +1407,11 @@ function createGetErrors(params: { kcContext: KcContextLike_useGetErrors }) {
                 break validator_x;
             }
 
+            // NOTE: A read-only field is disabled, so it is not submitted, and Keycloak accepts its unchanged value.
+            if (attribute.readOnly) {
+                break validator_x;
+            }
+
             const regExp = getRegExpFromJavaPattern(pattern);
 
             if (regExp === undefined) {

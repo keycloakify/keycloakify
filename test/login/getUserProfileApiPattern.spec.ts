@@ -132,14 +132,25 @@ describe("getUserProfileApi, pattern validator", () => {
 
         expect(userProfileApi.getFormState().isFormSubmittable).toBe(false);
     });
+
+    it("does not check the pattern of a read-only field", () => {
+        const userProfileApi = createUserProfileApi({
+            pattern: "[a-z]+",
+            value: "abc123",
+            readOnly: true
+        });
+
+        expect(userProfileApi.getFormState().isFormSubmittable).toBe(true);
+    });
 });
 
 function createUserProfileApi(params: {
     pattern: string;
     value: string;
     ignoreEmptyValue?: boolean;
+    readOnly?: boolean;
 }) {
-    const { pattern, value, ignoreEmptyValue } = params;
+    const { pattern, value, ignoreEmptyValue, readOnly = false } = params;
 
     const { getKcContextMock } = createGetKcContextMock({
         kcContextExtension: {},
@@ -153,7 +164,7 @@ function createUserProfileApi(params: {
             name: "code",
             displayName: "code",
             required: false,
-            readOnly: false,
+            readOnly,
             value,
             validators: {
                 pattern: { pattern, "ignore.empty.value": ignoreEmptyValue }
