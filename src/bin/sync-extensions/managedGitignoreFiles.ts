@@ -136,10 +136,14 @@ export async function readManagedGitignoresFile(params: {
     buildContext: BuildContextLike;
 }): Promise<{
     ownedFilesRelativePaths: { isPublic: boolean; fileRelativePath: string }[];
+    /** The files of the extension modules, as of the last time the file was written. */
+    syncedFilesRelativePaths: { isPublic: boolean; fileRelativePath: string }[];
 }> {
     const { buildContext } = params;
 
     const ownedFilesRelativePaths: { isPublic: boolean; fileRelativePath: string }[] = [];
+    const syncedFilesRelativePaths: { isPublic: boolean; fileRelativePath: string }[] =
+        [];
 
     for (const isPublicIteration of [false, true] as const) {
         const filePath = pathJoin(
@@ -154,6 +158,18 @@ export async function readManagedGitignoresFile(params: {
         }
 
         const contentStr = (await fsPr.readFile(filePath)).toString("utf8");
+
+        contentStr
+            .split("\n")
+            .map(line => line.trim())
+            .filter(line => line.startsWith("/"))
+            .map(line => line.slice(1).split("/").join(pathSep))
+            .forEach(fileRelativePath =>
+                syncedFilesRelativePaths.push({
+                    isPublic: isPublicIteration,
+                    fileRelativePath
+                })
+            );
 
         const payload = (() => {
             const index_start = contentStr.indexOf(DELIMITER_START);
@@ -192,7 +208,7 @@ export async function readManagedGitignoresFile(params: {
             );
     }
 
-    return { ownedFilesRelativePaths };
+    return { ownedFilesRelativePaths, syncedFilesRelativePaths };
 }
 
 function posixPathCompareFn(a: string, b: string) {

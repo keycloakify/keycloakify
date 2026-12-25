@@ -8,6 +8,7 @@ import {
 import { dirname as pathDirname } from "path";
 import { join as pathJoin } from "path";
 import { existsAsync } from "../tools/fs.existsAsync";
+import { isInside } from "../tools/isInside";
 import * as fsPr from "fs/promises";
 import { getIsKnownByGit, untrackFromGit } from "../tools/gitUtils";
 import { command as updateKcGenCommand } from "../update-kc-gen";
@@ -25,9 +26,54 @@ export async function command(params: { buildContext: BuildContext }) {
         extensionModuleMetas
     });
 
-    const { ownedFilesRelativePaths } = await readManagedGitignoresFile({
-        buildContext
-    });
+    const { ownedFilesRelativePaths, syncedFilesRelativePaths } =
+        await readManagedGitignoresFile({
+            buildContext
+        });
+
+    // Delete the files that an extension module used to provide and no longer does.
+    for (const { isPublic, fileRelativePath } of syncedFilesRelativePaths) {
+        if (
+            extensionModuleMetas.some(({ files }) =>
+                files.some(
+                    file =>
+                        file.isPublic === isPublic &&
+                        file.fileRelativePath === fileRelativePath
+                )
+            )
+        ) {
+            continue;
+        }
+
+        const dirPath_ctx = isPublic
+            ? pathJoin(buildContext.publicDirPath, KEYCLOAK_THEME)
+            : buildContext.themeSrcDirPath;
+
+        const filePath = pathJoin(dirPath_ctx, fileRelativePath);
+
+        if (!isInside({ dirPath: dirPath_ctx, filePath })) {
+            continue;
+        }
+
+        if (!(await existsAsync(filePath))) {
+            continue;
+        }
+
+        await fsPr.rm(filePath);
+
+        // Delete the directories left empty.
+        for (
+            let dirPath = pathDirname(filePath);
+            dirPath !== dirPath_ctx;
+            dirPath = pathDirname(dirPath)
+        ) {
+            if ((await fsPr.readdir(dirPath)).length !== 0) {
+                break;
+            }
+
+            await fsPr.rmdir(dirPath);
+        }
+    }
 
     await writeManagedGitignoreFiles({
         buildContext,
