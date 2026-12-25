@@ -1414,7 +1414,8 @@ function createGetErrors(params: { kcContext: KcContextLike_useGetErrors }) {
                 break validator_x;
             }
 
-            if (regExp.test(value)) {
+            // NOTE: A form submits the line breaks of a textarea as CRLF, and the server checks that.
+            if (regExp.test(value.replace(/\r\n?|\n/g, "\r\n"))) {
                 break validator_x;
             }
 

@@ -60,7 +60,9 @@ describe("getUserProfileApi, pattern validator", () => {
             value: "Ali1",
             isValidForKeycloak: false
         },
-        { pattern: "([a-z]+ ?)+", value: "1abc", isValidForKeycloak: false }
+        { pattern: "([a-z]+ ?)+", value: "1abc", isValidForKeycloak: false },
+        // A form submits the line break of a textarea as CRLF
+        { pattern: "[a-z]+(?:\\r\\n)?", value: "abc\n", isValidForKeycloak: true }
     ];
 
     for (const { pattern, value, isValidForKeycloak } of cases) {
@@ -123,6 +125,12 @@ describe("getUserProfileApi, pattern validator", () => {
         });
 
         expect(userProfileApi.getFormState().isFormSubmittable).toBe(true);
+    });
+
+    it("reports an error for an empty value when ignore.empty.value is not set", () => {
+        const userProfileApi = createUserProfileApi({ pattern: "[a-z]+", value: "" });
+
+        expect(userProfileApi.getFormState().isFormSubmittable).toBe(false);
     });
 });
 
