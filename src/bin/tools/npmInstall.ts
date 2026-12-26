@@ -7,6 +7,7 @@ import { assert, type Equals, is } from "tsafe/assert";
 import { id } from "tsafe/id";
 import { objectKeys } from "tsafe/objectKeys";
 import { getAbsoluteAndInOsFormatPath } from "./getAbsoluteAndInOsFormatPath";
+import { getIsRootPath } from "./isRootPath";
 import { exclude } from "tsafe/exclude";
 import { rmSync } from "./fs.rmSync";
 import { Deferred } from "evt/tools/Deferred";
@@ -38,15 +39,25 @@ export async function npmInstall(params: { packageJsonDirPath: string }) {
             }
         ] as const;
 
-        for (const { binName, lockFileBasenames } of packageMangers) {
-            for (const lockFileBasename of lockFileBasenames) {
-                if (
-                    fs.existsSync(pathJoin(packageJsonDirPath, lockFileBasename)) ||
-                    fs.existsSync(pathJoin(process.cwd(), lockFileBasename))
-                ) {
-                    return binName;
+        let dirPath = packageJsonDirPath;
+
+        while (true) {
+            for (const { binName, lockFileBasenames } of packageMangers) {
+                for (const lockFileBasename of lockFileBasenames) {
+                    if (
+                        fs.existsSync(pathJoin(dirPath, lockFileBasename)) ||
+                        fs.existsSync(pathJoin(process.cwd(), lockFileBasename))
+                    ) {
+                        return binName;
+                    }
                 }
             }
+
+            if (getIsRootPath(dirPath)) {
+                break;
+            }
+
+            dirPath = pathJoin(dirPath, "..");
         }
 
         throw new Error(
