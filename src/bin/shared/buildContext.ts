@@ -189,7 +189,7 @@ export function getBuildContext(params: {
             output = child_process
                 .execSync("npx vite", {
                     cwd: projectDirPath,
-                    stdio: ["pipe", "pipe", "ignore"],
+                    stdio: ["pipe", "pipe", "pipe"],
                     env: {
                         ...process.env,
                         [VITE_PLUGIN_SUB_SCRIPTS_ENV_NAMES.RESOLVE_VITE_CONFIG]: "true"
