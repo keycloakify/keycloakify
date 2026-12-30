@@ -15,7 +15,7 @@ import { Deferred } from "evt/tools/Deferred";
 export async function npmInstall(params: { packageJsonDirPath: string }) {
     const { packageJsonDirPath } = params;
 
-    const packageManagerBinName = (() => {
+    const { packageManagerBinName, lockFilePath } = (() => {
         const packageMangers = [
             {
                 binName: "yarn",
@@ -44,11 +44,12 @@ export async function npmInstall(params: { packageJsonDirPath: string }) {
         while (true) {
             for (const { binName, lockFileBasenames } of packageMangers) {
                 for (const lockFileBasename of lockFileBasenames) {
-                    if (
-                        fs.existsSync(pathJoin(dirPath, lockFileBasename)) ||
-                        fs.existsSync(pathJoin(process.cwd(), lockFileBasename))
-                    ) {
-                        return binName;
+                    const lockFilePath = [dirPath, process.cwd()]
+                        .map(dirPath => pathJoin(dirPath, lockFileBasename))
+                        .find(filePath => fs.existsSync(filePath));
+
+                    if (lockFilePath !== undefined) {
+                        return { packageManagerBinName: binName, lockFilePath };
                     }
                 }
             }
@@ -82,6 +83,7 @@ export async function npmInstall(params: { packageJsonDirPath: string }) {
 
         await installWithoutBreakingLinks({
             packageJsonDirPath,
+            yarnLockFilePath: lockFilePath,
             garronejLinkInfos
         });
 
@@ -237,10 +239,12 @@ function getGarronejLinkInfos(params: {
 
 async function installWithoutBreakingLinks(params: {
     packageJsonDirPath: string;
+    yarnLockFilePath: string;
     garronejLinkInfos: Exclude<ReturnType<typeof getGarronejLinkInfos>, undefined>;
 }) {
     const {
         packageJsonDirPath,
+        yarnLockFilePath,
         garronejLinkInfos: { linkedModuleNames, yarnHomeDirPath }
     } = params;
 
@@ -311,10 +315,7 @@ async function installWithoutBreakingLinks(params: {
 
     const YARN_LOCK = "yarn.lock";
 
-    fs.copyFileSync(
-        pathJoin(packageJsonDirPath, YARN_LOCK),
-        pathJoin(tmpProjectDirPath, YARN_LOCK)
-    );
+    fs.copyFileSync(yarnLockFilePath, pathJoin(tmpProjectDirPath, YARN_LOCK));
 
     await runPackageManagerInstall({
         packageManagerBinName: "yarn",
@@ -493,10 +494,11 @@ async function installWithoutBreakingLinks(params: {
         }
     }
 
-    fs.cpSync(
-        pathJoin(tmpProjectDirPath, YARN_LOCK),
-        pathJoin(packageJsonDirPath, YARN_LOCK)
-    );
+    // NOTE: The lock file of a monorepo also covers the other packages, we can't
+    // overwrite it with the one of the tmp project.
+    if (yarnLockFilePath === pathJoin(packageJsonDirPath, YARN_LOCK)) {
+        fs.cpSync(pathJoin(tmpProjectDirPath, YARN_LOCK), yarnLockFilePath);
+    }
 
     rmSync(tmpProjectDirPath, { recursive: true });
 
