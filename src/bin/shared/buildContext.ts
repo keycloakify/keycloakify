@@ -190,6 +190,7 @@ export function getBuildContext(params: {
                 .execSync("npx vite", {
                     cwd: projectDirPath,
                     stdio: ["pipe", "pipe", "pipe"],
+                    maxBuffer: Infinity,
                     env: {
                         ...process.env,
                         [VITE_PLUGIN_SUB_SCRIPTS_ENV_NAMES.RESOLVE_VITE_CONFIG]: "true"
