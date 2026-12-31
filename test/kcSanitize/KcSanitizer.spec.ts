@@ -72,6 +72,28 @@ describe("KeycloakSanitizerMethod", () => {
         );
     });
 
+    it("should keep history.go(-1) handlers and drop lookalikes", () => {
+        assertResult(
+            '<a href="https://localhost" onfocus="history.go(-1)" rel="nofollow">link</a>',
+            '<a href="https://localhost" onfocus="history.go(-1)">link</a>'
+        );
+
+        assertResult(
+            '<a href="https://localhost" onfocus="javascript:history.go(-1)" rel="nofollow">link</a>',
+            '<a href="https://localhost" onfocus="javascript:history.go(-1)">link</a>'
+        );
+
+        assertResult(
+            '<a href="https://localhost" rel="nofollow">link</a>',
+            '<a href="https://localhost" onfocus="alert(1)//QhistoryXgo-1E">link</a>'
+        );
+
+        assertResult(
+            '<a href="https://localhost" rel="nofollow">link</a>',
+            '<a href="https://localhost" onfocus="alert(1);history.go(-1)">link</a>'
+        );
+    });
+
     it("should handle ordinary texts correctly", () => {
         let html: string = "";
 
