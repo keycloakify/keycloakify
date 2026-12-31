@@ -59,7 +59,7 @@ export class KcSanitizerPolicy {
     );
 
     public static readonly HISTORY_BACK = new RegExp(
-        "(?:javascript:)?\\Qhistory.go(-1)\\E"
+        "^(?:javascript:)?history\\.go\\(-1\\)$"
     );
 
     public static readonly ONE_CHAR = new RegExp(
