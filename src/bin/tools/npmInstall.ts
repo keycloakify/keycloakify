@@ -498,6 +498,12 @@ async function installWithoutBreakingLinks(params: {
     // overwrite it with the one of the tmp project.
     if (yarnLockFilePath === pathJoin(packageJsonDirPath, YARN_LOCK)) {
         fs.cpSync(pathJoin(tmpProjectDirPath, YARN_LOCK), yarnLockFilePath);
+    } else {
+        console.log(
+            chalk.yellow(
+                `The shared lock file ${yarnLockFilePath} was not updated, it still needs a regular \`yarn install\` to record the new dependencies.`
+            )
+        );
     }
 
     rmSync(tmpProjectDirPath, { recursive: true });

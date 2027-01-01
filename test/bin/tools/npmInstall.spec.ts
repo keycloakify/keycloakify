@@ -116,6 +116,13 @@ describe("npmInstall", () => {
             expect(fs.existsSync(pathJoin(packageJsonDirPath, "yarn.lock"))).toBe(
                 expectedYarnLock === "updated"
             );
+            expect(
+                vi
+                    .mocked(console.log)
+                    .mock.calls.some(([message]) =>
+                        message.includes(`${yarnLockFilePath} was not updated`)
+                    )
+            ).toBe(expectedYarnLock === "original");
         }
     );
 });
