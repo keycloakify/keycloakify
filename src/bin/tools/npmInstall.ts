@@ -7,6 +7,7 @@ import { assert, type Equals, is } from "tsafe/assert";
 import { id } from "tsafe/id";
 import { objectKeys } from "tsafe/objectKeys";
 import { getAbsoluteAndInOsFormatPath } from "./getAbsoluteAndInOsFormatPath";
+import { getIsRootPath } from "./isRootPath";
 import { exclude } from "tsafe/exclude";
 import { rmSync } from "./fs.rmSync";
 import { Deferred } from "evt/tools/Deferred";
@@ -14,7 +15,7 @@ import { Deferred } from "evt/tools/Deferred";
 export async function npmInstall(params: { packageJsonDirPath: string }) {
     const { packageJsonDirPath } = params;
 
-    const packageManagerBinName = (() => {
+    const { packageManagerBinName, lockFilePath } = (() => {
         const packageMangers = [
             {
                 binName: "yarn",
@@ -38,15 +39,26 @@ export async function npmInstall(params: { packageJsonDirPath: string }) {
             }
         ] as const;
 
-        for (const { binName, lockFileBasenames } of packageMangers) {
-            for (const lockFileBasename of lockFileBasenames) {
-                if (
-                    fs.existsSync(pathJoin(packageJsonDirPath, lockFileBasename)) ||
-                    fs.existsSync(pathJoin(process.cwd(), lockFileBasename))
-                ) {
-                    return binName;
+        let dirPath = packageJsonDirPath;
+
+        while (true) {
+            for (const { binName, lockFileBasenames } of packageMangers) {
+                for (const lockFileBasename of lockFileBasenames) {
+                    const lockFilePath = [dirPath, process.cwd()]
+                        .map(dirPath => pathJoin(dirPath, lockFileBasename))
+                        .find(filePath => fs.existsSync(filePath));
+
+                    if (lockFilePath !== undefined) {
+                        return { packageManagerBinName: binName, lockFilePath };
+                    }
                 }
             }
+
+            if (getIsRootPath(dirPath)) {
+                break;
+            }
+
+            dirPath = pathJoin(dirPath, "..");
         }
 
         throw new Error(
@@ -71,6 +83,7 @@ export async function npmInstall(params: { packageJsonDirPath: string }) {
 
         await installWithoutBreakingLinks({
             packageJsonDirPath,
+            yarnLockFilePath: lockFilePath,
             garronejLinkInfos
         });
 
@@ -226,10 +239,12 @@ function getGarronejLinkInfos(params: {
 
 async function installWithoutBreakingLinks(params: {
     packageJsonDirPath: string;
+    yarnLockFilePath: string;
     garronejLinkInfos: Exclude<ReturnType<typeof getGarronejLinkInfos>, undefined>;
 }) {
     const {
         packageJsonDirPath,
+        yarnLockFilePath,
         garronejLinkInfos: { linkedModuleNames, yarnHomeDirPath }
     } = params;
 
@@ -300,10 +315,7 @@ async function installWithoutBreakingLinks(params: {
 
     const YARN_LOCK = "yarn.lock";
 
-    fs.copyFileSync(
-        pathJoin(packageJsonDirPath, YARN_LOCK),
-        pathJoin(tmpProjectDirPath, YARN_LOCK)
-    );
+    fs.copyFileSync(yarnLockFilePath, pathJoin(tmpProjectDirPath, YARN_LOCK));
 
     await runPackageManagerInstall({
         packageManagerBinName: "yarn",
@@ -482,10 +494,17 @@ async function installWithoutBreakingLinks(params: {
         }
     }
 
-    fs.cpSync(
-        pathJoin(tmpProjectDirPath, YARN_LOCK),
-        pathJoin(packageJsonDirPath, YARN_LOCK)
-    );
+    // NOTE: The lock file of a monorepo also covers the other packages, we can't
+    // overwrite it with the one of the tmp project.
+    if (yarnLockFilePath === pathJoin(packageJsonDirPath, YARN_LOCK)) {
+        fs.cpSync(pathJoin(tmpProjectDirPath, YARN_LOCK), yarnLockFilePath);
+    } else {
+        console.log(
+            chalk.yellow(
+                `The shared lock file ${yarnLockFilePath} was not updated, it still needs a regular \`yarn install\` to record the new dependencies.`
+            )
+        );
+    }
 
     rmSync(tmpProjectDirPath, { recursive: true });
 
